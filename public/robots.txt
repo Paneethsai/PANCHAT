@@ -3,4 +3,4 @@ Allow: /
 Disallow: /api/
 Disallow: /uploads/
 
-Sitemap: https://panchat-9qrj.onrender.com/sitemap.xml
+Sitemap: https://pan-chat.example.com/sitemap.xml

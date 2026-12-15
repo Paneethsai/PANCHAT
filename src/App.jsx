@@ -77,6 +77,7 @@ export default function App() {
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState({ text: "", tone: "info" });
   const [busyAction, setBusyAction] = useState("");
+  const [maxFileMb, setMaxFileMb] = useState(100);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -103,6 +104,7 @@ export default function App() {
   const localStreamRef = useRef(null);
   const callOnRef = useRef(false);
   const rtcConfigRef = useRef(DEFAULT_RTC_CONFIG);
+  const wakeLockRef = useRef(null);
 
   const showNotice = (text, tone = "warn") => setNotice({ text, tone });
   const clearNotice = () => setNotice({ text: "", tone: "info" });
@@ -114,7 +116,21 @@ export default function App() {
         if (data?.iceServers?.length) rtcConfigRef.current = { iceServers: data.iceServers };
       })
       .catch(() => {});
+    fetch(`${API}/api/health`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.maxFileMb) setMaxFileMb(Number(data.maxFileMb));
+      })
+      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (screen !== "room") return;
+    const id = setInterval(() => {
+      fetch(`${API}/api/health`).catch(() => {});
+    }, 8 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [screen]);
 
   useEffect(() => {
     const onMessage = (m) => setMessages((prev) => [...prev, m]);
@@ -299,7 +315,7 @@ export default function App() {
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
-        video: requestedMode === "video" ? { facingMode: "user" } : false,
+        video: requestedMode === "video" ? { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 20, max: 24 } } : false,
       });
     } catch {
       if (requestedMode === "video") {
@@ -325,6 +341,9 @@ export default function App() {
     setCallDismissed(false);
     setCallStatus(actualMode === "audio" ? "Audio call connected" : "Video call connected");
 
+    if ("wakeLock" in navigator) {
+      navigator.wakeLock.request("screen").then((wl) => { wakeLockRef.current = wl; }).catch(() => {});
+    }
     socket.emit("call-join", { mode: actualMode });
     socket.emit("call-media-state", { muted: false, cameraOff: actualMode === "audio" });
   }
@@ -333,6 +352,8 @@ export default function App() {
     if (notifyServer && callOnRef.current) {
       socket.emit("call-leave");
     }
+    wakeLockRef.current?.release().catch(() => {});
+    wakeLockRef.current = null;
     callOnRef.current = false;
     Object.values(peers.current).forEach((pc) => pc.close());
     peers.current = {};
@@ -445,8 +466,8 @@ export default function App() {
 
   async function sendFile(file) {
     if (!file) return;
-    if (file.size > 25 * 1024 * 1024) {
-      return showNotice("Files must be 25 MB or smaller.", "warn");
+    if (file.size > maxFileMb * 1024 * 1024) {
+      return showNotice(`Files must be ${maxFileMb} MB or smaller.`, "warn");
     }
     setUploading(true);
     clearNotice();
@@ -991,7 +1012,7 @@ export default function App() {
           )}
 
           <form className="composer" onSubmit={sendMessage}>
-            <label className={`attach ${uploading ? "uploading" : ""}`} title="Attach any file (up to 25 MB)">
+            <label className={`attach ${uploading ? "uploading" : ""}`} title={`Attach any file (up to ${maxFileMb} MB)`}>
               <Paperclip size={18} />
               <input
                 type="file"

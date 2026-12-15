@@ -10,6 +10,6 @@ services:
       - key: NODE_ENV
         value: production
       - key: MAX_FILE_MB
-        value: "25"
+        value: "100"
       - key: CLIENT_ORIGIN
         sync: false

@@ -70,8 +70,3 @@ Open `http://localhost:3001`.
 | `TURN_URLS` | `""` | Optional comma-separated TURN server URLs for WebRTC |
 | `TURN_USERNAME` | `""` | Optional TURN username |
 | `TURN_CREDENTIAL` | `""` | Optional TURN credential |
-
-
-
-web-live:**https://panchat-9qrj.onrender.com/**
-

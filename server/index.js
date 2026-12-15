@@ -82,7 +82,8 @@ const BLOCKED_EXTENSIONS = new Set([
   ".exe", ".bat", ".cmd", ".sh", ".msi", ".dll", ".scr", ".vbs", ".ps1", ".com", ".pif", ".cpl", ".hta",
 ]);
 
-const maxFileBytes = (Number(process.env.MAX_FILE_MB) || 25) * 1024 * 1024;
+const maxFileMb = Number(process.env.MAX_FILE_MB) || 100;
+const maxFileBytes = maxFileMb * 1024 * 1024;
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
   filename: (_req, file, cb) => {
@@ -158,7 +159,7 @@ const publicRoom = (room) => ({
 });
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, app: "PAN CHAT", activeRooms: rooms.size });
+  res.json({ ok: true, app: "PAN CHAT", activeRooms: rooms.size, maxFileMb });
 });
 
 app.get("/api/ice-config", (_req, res) => {
@@ -197,7 +198,7 @@ app.post("/api/upload", upload.single("file"), (req, res) => {
 
 app.use((err, _req, res, _next) => {
   if (err?.code === "LIMIT_FILE_SIZE") {
-    return res.status(400).json({ error: `File exceeds ${Number(process.env.MAX_FILE_MB) || 25} MB limit.` });
+    return res.status(400).json({ error: `File exceeds ${maxFileMb} MB limit.` });
   }
   res.status(400).json({ error: err.message || "Upload failed." });
 });
