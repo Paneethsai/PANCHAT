@@ -19,27 +19,52 @@ fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 app.set("trust proxy", 1);
 
-const allowedOrigins = CLIENT_ORIGIN.split(",")
-  .map((s) => s.trim())
+const allowedOrigins = [
+  ...CLIENT_ORIGIN.split(","),
+  process.env.RENDER_EXTERNAL_URL || "",
+]
+  .map((s) => s.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
 const isLocalNetworkOrigin = (origin) =>
   /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$/i.test(origin);
 
-const corsOrigin = (origin, callback) => {
-  if (!origin) return callback(null, true);
-  if (allowedOrigins.includes("*")) return callback(null, true);
-  if (allowedOrigins.includes(origin)) return callback(null, true);
-  if (process.env.NODE_ENV !== "production" && isLocalNetworkOrigin(origin)) {
-    return callback(null, true);
+const isOriginAllowed = (origin, req) => {
+  if (!origin) return true;
+  const cleanOrigin = origin.replace(/\/+$/, "");
+  if (allowedOrigins.includes("*")) return true;
+  if (allowedOrigins.includes(cleanOrigin)) return true;
+  if (req) {
+    const host = req.get("host");
+    if (host && (cleanOrigin === `https://${host}` || cleanOrigin === `http://${host}`)) {
+      return true;
+    }
+  }
+  if (process.env.NODE_ENV !== "production" && isLocalNetworkOrigin(cleanOrigin)) {
+    return true;
   }
   if (process.env.NODE_ENV === "production" && !process.env.CLIENT_ORIGIN) {
-    return callback(null, true);
+    return true;
   }
+  return false;
+};
+
+const corsOrigin = (origin, callback) => {
+  if (isOriginAllowed(origin)) return callback(null, true);
   return callback(new Error("Origin not allowed by CORS"));
 };
 
-app.use(cors({ origin: corsOrigin, credentials: true }));
+if (process.env.NODE_ENV === "production") {
+  const dist = path.resolve(__dirname, "../dist");
+  app.use(express.static(dist));
+}
+
+app.use((req, res, next) =>
+  cors((r, cb) => {
+    const allowed = isOriginAllowed(r.header("Origin"), r);
+    cb(allowed ? null : new Error("Origin not allowed by CORS"), { origin: allowed, credentials: true });
+  })(req, res, next)
+);
 app.use(express.json({ limit: "32kb" }));
 app.use(
   "/uploads",
@@ -500,7 +525,6 @@ setInterval(() => {
 
 if (process.env.NODE_ENV === "production") {
   const dist = path.resolve(__dirname, "../dist");
-  app.use(express.static(dist));
   app.get("*", (_req, res) => res.sendFile(path.join(dist, "index.html")));
 }
 
